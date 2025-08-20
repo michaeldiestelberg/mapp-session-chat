@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Session Events</title>
+    <style>
+      html, body { height: 100%; }
+      *, *::before, *::after { box-sizing: border-box; }
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+      .page { display: flex; flex-direction: column; height: 100%; padding: 20px; }
+      a { color: #0366d6; text-decoration: none; }
+      .header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; flex: 0 0 auto; }
+      .muted { color: #666; font-size: 12px; }
+      .list { display: flex; flex-direction: column; gap: 10px; flex: 1; overflow: auto; }
+      .item { border: 1px solid #e5e5e5; border-radius: 8px; padding: 10px; }
+      .item-head { display: flex; justify-content: space-between; align-items: center; }
+      .badge { background: #f1f8ff; color: #0366d6; border: 1px solid #c8e1ff; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+      .json { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+      .tree ul { list-style: none; padding-left: 16px; margin: 4px 0; border-left: 1px dotted #ccc; }
+      .tree li { margin: 2px 0; }
+      .key { color: #6f42c1; }
+      .type { color: #999; font-style: italic; margin-left: 6px; }
+      .toggle { cursor: pointer; color: #0366d6; margin-right: 6px; }
+      .kv { display: inline; }
+      .error { color: #c00; }
+      .controls { margin: 12px 0; display: flex; gap: 8px; }
+      button { padding: 6px 10px; font-size: 14px; cursor: pointer; }
+      /* Layout for two columns */
+      .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; flex: 1 1 auto; min-height: 0; }
+      @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+      .left, .right { min-width: 0; display: flex; flex-direction: column; min-height: 0; padding-top: 16px; }
+      .right { overflow: hidden; }
+      /* System prompt styles */
+      .system-area { margin-top: 0; border: 1px solid #e5e5e5; border-radius: 8px; padding: 10px; background: #fafafa; }
+      .system-header { margin-bottom: 6px; }
+      .system-presets { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+      .system-presets .preset { background: #f1f8ff; border: 1px solid #c8e1ff; color: #0366d6; border-radius: 999px; padding: 4px 10px; }
+      #systemPrompt { width: 100%; max-width: 100%; resize: vertical; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+
+      /* Chat styles */
+      .chat { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; border: 1px solid #e5e5e5; border-radius: 8px; }
+      .chat-header { flex: 0 0 auto; padding: 8px 10px; border-bottom: 1px solid #eee; background: #fafafa; border-radius: 8px 8px 0 0; }
+      .chat-dialog { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; background: #fff; }
+      .chat-controls { flex: 0 0 auto; border-top: 1px solid #eee; padding: 8px; background: #fafafa; border-radius: 0 0 8px 8px; }
+      .chat-input-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+      #chatInput { width: 100%; max-width: 100%; resize: vertical; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+      #sendBtn { padding: 8px 12px; }
+      .chat-message { max-width: 80%; padding: 8px 10px; margin: 6px 0; border-radius: 10px; }
+      .chat-message.user { background: #e6f3ff; align-self: flex-end; }
+      .chat-message.assistant { background: #f5f5f5; align-self: flex-start; }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+    <div class="header">
+      <a href="/">← Back</a>
+      <h1 id="title" style="margin:0;font-size:18px;">Session</h1>
+      <span class="muted" id="meta"></span>
+    </div>
+    <div class="two-col">
+      <div class="left">
+        <div class="system-area">
+          <div class="system-header"><strong>System Prompt</strong></div>
+          <div class="system-presets">
+            <button class="preset" data-text="You are a helpful assistant focused on analyzing ecommerce web session events.">Default</button>
+            <button class="preset" data-text="Narrate session">Narrate session</button>
+            <button class="preset" data-load="mindset">Analyze Mindset</button>
+            <button class="preset" data-text="Analyze Context">Analyze Context</button>
+          </div>
+          <textarea id="systemPrompt" rows="4" placeholder="Enter a system instruction for the assistant..."></textarea>
+        </div>
+        <div class="controls">
+          <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="selectAll"> Select all</label>
+          <button id="collapseAll">Collapse all</button>
+          <button id="expandLevel1">Expand level 1</button>
+        </div>
+        <div id="error" class="error"></div>
+        <div id="list" class="list"></div>
+      </div>
+      <div class="right">
+        <div class="chat">
+          <div class="chat-header"><strong>Chat</strong> <button id="resetChat" style="float:right;">Reset</button></div>
+          <div id="chatDialog" class="chat-dialog"></div>
+          <div class="chat-controls">
+            <div class="chat-input-row">
+              <textarea id="chatInput" rows="3" placeholder="Type your prompt..."></textarea>
+              <button id="sendBtn">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    </div>
+    <script src="/session.js"></script>
+  </body>
+  </html>
